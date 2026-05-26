@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>方位大富翁：家鄉風情畫版</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: "Microsoft JhengHei", sans-serif; background: #f0f9ff; }
+        canvas { display: block; }
+        .glass-panel { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border: 2px solid rgba(8, 145, 178, 0.2); }
+        .btn-fancy { background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%); color: white; transition: all 0.2s; box-shadow: 0 4px 0 #075985; }
+        .btn-fancy:active { transform: translateY(2px); box-shadow: 0 2px 0 #075985; }
+        #timer-display { font-family: 'Courier New', monospace; background: #000; color: #22d3ee; border: 2px solid #22d3ee; }
+        
+        @media print {
+            body { overflow: auto; background: white; }
+            canvas, #setup-screen, #ui-overlay, #task-modal, #mart-modal, #rating-screen, #feedback-screen, #ai-prompt-modal { display: none !important; }
+            #print-area { display: block !important; }
+            .cert-page { page-break-after: always; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: left; border: 20px solid #0891b2; padding: 40px; box-sizing: border-box; background: url('data:image/svg+xml;utf8,<svg opacity="0.05" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="%230891b2"/></svg>') center/contain no-repeat; }
+            .cert-title { font-size: 50px; color: #0891b2; font-weight: 900; margin-bottom: 20px; text-align: center; width: 100%; }
+            .cert-name { font-size: 60px; color: #b45309; font-weight: 900; border-bottom: 4px solid #b45309; padding: 0 40px; margin-bottom: 30px; text-align: center; width: 100%; }
+            .cert-desc { font-size: 24px; line-height: 1.6; color: #333; text-align: center; width: 100%; margin-bottom: 40px; }
+            .print-history-title { font-size: 28px; font-weight: bold; margin-bottom: 20px; border-bottom: 2px solid #ccc; padding-bottom: 10px; width: 100%; }
+            .print-history-list { width: 100%; display: flex; flex-direction: column; gap: 15px; }
+            .print-q-item { background: #f9fafb; padding: 15px; border-radius: 8px; border-left: 5px solid #0891b2; break-inside: avoid; }
+            .print-q-text { font-size: 18px; font-weight: bold; margin-bottom: 8px; }
+            .print-q-ans { font-size: 16px; margin-bottom: 8px; color: #4b5563; }
+            .print-q-expl { font-size: 16px; background: #e0f2fe; padding: 10px; border-radius: 5px; color: #0369a1; }
+        }
+        #print-area { display: none; }
+        .star-btn { filter: grayscale(100%); transition: all 0.2s; cursor: pointer; }
+        .star-btn:hover, .star-btn.active { filter: grayscale(0%); transform: scale(1.2); }
+        .suspended { opacity: 0.5; filter: grayscale(50%); }
+    </style>
+</head>
+<body>
+
+<!-- 首頁設定區 -->
+<div id="setup-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-cyan-100 overflow-y-auto py-10">
+    <div class="glass-panel p-10 rounded-3xl shadow-2xl max-w-lg w-full">
+        <h1 class="text-4xl font-black text-cyan-900 mb-2 text-center">🧭 方位大富翁</h1>
+        <p class="text-center text-cyan-600 font-bold mb-8">地產風雲 & 智慧題庫版</p>
+        
+        <div class="space-y-6">
+            <div class="flex gap-4">
+                <div class="flex-1">
+                    <label class="block text-cyan-800 font-bold mb-2 text-sm">1. 實體玩家 (1-6)</label>
+                    <input type="number" id="player-count" min="1" max="6" value="3" class="w-full border-2 border-cyan-200 rounded-xl p-3 text-xl font-black text-center text-cyan-900 outline-none focus:border-cyan-500">
+                </div>
+                <div class="flex-1">
+                    <label class="block text-cyan-800 font-bold mb-2 text-sm">🤖 AI 代玩 (0-5)</label>
+                    <input type="number" id="ai-count" min="0" max="5" value="1" class="w-full border-2 border-cyan-200 rounded-xl p-3 text-xl font-black text-center text-cyan-900 outline-none focus:border-cyan-500">
+                </div>
+            </div>
+            
+            <div class="bg-cyan-50 p-4 rounded-xl border-2 border-cyan-300">
+                <label class="block text-cyan-800 font-bold mb-2">2. 選擇內建題庫</label>
+                <select id="question-bank-select" class="w-full p-2 rounded-xl border-2 border-cyan-200 font-bold text-cyan-900 focus:border-cyan-500 focus:outline-none mb-3 bg-white">
+                    <option value="social_g4">康軒四下社會：家鄉風情畫 (200題)</option>
+                    <option value="social_nani_g6">南一六上社會 (題庫)</option>
+                    <option value="math_kanghsuan_g5">康軒五年級數學 (題庫)</option>
+                    <option value="math_g5">小學數學計算題：分數與體積 (8題示範)</option>
+                </select>
+                
+                <hr class="border-cyan-200 my-3">
+                <label class="block text-cyan-800 font-bold mb-2 flex justify-between items-center text-sm">
+                    <span>(或) 載入外部自訂題庫 (JSON)</span>
+                    <button onclick="openPromptModal()" class="text-xs bg-purple-600 text-white px-2 py-1 rounded-lg hover:bg-purple-700">✨ AI 出題小幫手</button>
+                </label>
+                <input type="file" id="json-upload" accept=".json" class="w-full text-sm">
+                <p id="json-status" class="text-xs text-orange-600 mt-2 font-bold">目前無載入外部題庫，將使用上方選擇的內建題庫。</p>
+            </div>
+
+            <div>
+                <label class="block text-cyan-800 font-bold mb-2">3. 遊戲結束條件</label>
+                <div class="flex gap-2">
+                    <select id="win-condition" onchange="updateWinValueLabel()" class="flex-1 border-2 border-cyan-200 rounded-xl p-3 text-lg font-bold outline-none focus:border-cyan-500">
+                        <option value="time">倒數時間制</option>
+                        <option value="points">積分達標制</option>
+                        <option value="laps">圈數達標制</option>
+                        <option value="bankrupt">破產淘汰制 (任一人歸零)</option>
+                    </select>
+                    <input type="number" id="win-value" value="10" class="w-24 border-2 border-cyan-200 rounded-xl p-3 text-lg font-bold text-center outline-none focus:border-cyan-500">
+                </div>
+                <p id="win-label" class="text-xs text-gray-500 mt-1">請輸入時間(分鐘)</p>
+            </div>
+            
+            <button onclick="startGame()" class="w-full btn-fancy py-4 rounded-2xl text-2xl font-bold mt-4 shadow-lg hover:scale-105">🚀 開始上課！</button>
+        </div>
+    </div>
+</div>
+
+<!-- AI 咒語產生器 Modal -->
+<div id="ai-prompt-modal" class="fixed inset-0 z-[60] hidden flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <div class="glass-panel p-8 rounded-3xl max-w-lg w-full">
+        <h2 class="text-2xl font-black text-purple-800 mb-4">✨ AI 咒語 (Prompt) 產生器</h2>
+        <div class="grid grid-cols-2 gap-4 mb-4">
+            <select id="ai-subject" class="p-2 border rounded-lg font-bold"><option>社會科</option><option>數學科</option></select>
+            <select id="ai-publisher" class="p-2 border rounded-lg font-bold"><option>康軒版</option><option>南一版</option><option>翰林版</option></select>
+            <select id="ai-grade" class="p-2 border rounded-lg font-bold col-span-2"><option>四年級下學期</option><option>五年級上學期</option></select>
+        </div>
+        <input type="text" id="ai-topic" placeholder="自訂特定單元 (例如：家鄉風情畫)" class="w-full p-2 border rounded-lg font-bold mb-4">
+        <button onclick="generatePrompt()" class="w-full bg-purple-600 text-white font-bold py-3 rounded-xl mb-4">生成咒語</button>
+        <textarea id="ai-prompt-output" class="w-full h-32 p-3 border rounded-xl text-xs font-mono mb-4" readonly></textarea>
+        <div class="flex gap-2">
+            <button onclick="copyPrompt()" class="flex-1 bg-green-600 text-white py-2 rounded-xl font-bold">複製咒語</button>
+            <button onclick="document.getElementById('ai-prompt-modal').classList.add('hidden')" class="flex-1 bg-gray-400 text-white py-2 rounded-xl font-bold">關閉</button>
+        </div>
+    </div>
+</div>
+
+<!-- 遊戲介面 Overlay -->
+<div id="ui-overlay" class="fixed inset-0 pointer-events-none flex hidden">
+    <!-- 左側 HUD 面板 -->
+    <div class="absolute left-0 top-0 bottom-0 w-56 md:w-80 pointer-events-auto p-4 md:p-6 bg-gradient-to-r from-slate-900 to-slate-900/80 overflow-y-auto z-10 flex flex-col">
+        <!-- 音量控制區 -->
+        <div class="bg-white/95 p-3 rounded-xl shadow-xl border-2 border-cyan-200 mb-4 flex flex-col gap-2">
+            <div class="font-bold text-cyan-900 text-xs md:text-sm border-b-2 border-cyan-100 pb-1">🎵 聲音控制</div>
+            <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-gray-700">背景</span>
+                <input type="range" id="bgm-volume" min="0" max="1" step="0.05" value="0.3" oninput="updateBGMVolume(this.value)" class="w-16 md:w-24">
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-gray-700">音效</span>
+                <input type="checkbox" id="sfx-toggle" checked onchange="toggleSFX(this.checked)" class="w-4 h-4 accent-cyan-600 cursor-pointer">
+            </div>
+            <audio id="bgm-audio" loop src="music/bgm.mp3"></audio>
+        </div>
+
+        <div class="mb-4 pointer-events-auto bg-white/95 px-3 py-2 rounded-xl font-black shadow-xl border-4 border-cyan-200 text-cyan-900 flex flex-col items-center gap-1">
+            <span class="text-xs text-gray-500">目前回合</span>
+            <span id="current-player-name" class="text-xl md:text-2xl px-2 py-1 rounded-lg text-white shadow-inner w-full text-center">玩家 1</span>
+        </div>
+        <div id="stats-panel" class="flex flex-col gap-3"></div>
+    </div>
+    
+    <!-- 錯誤閃爍紅燈 -->
+    <div id="red-flash" class="fixed inset-0 bg-red-600 z-[100] pointer-events-none opacity-0 transition-opacity duration-300"></div>
+    
+    <!-- 右上角計時器與結束按鈕 -->
+    <div class="absolute top-4 right-4 md:top-6 md:right-6 flex flex-col items-end gap-2 md:gap-3 pointer-events-auto z-10">
+        <div id="timer-display" class="px-4 py-1 md:px-6 md:py-2 rounded-full text-lg md:text-2xl font-bold shadow-lg">10:00</div>
+        <button onclick="triggerEndGameSequence()" class="bg-red-600 text-white px-3 py-1 md:px-6 md:py-2 rounded-xl text-sm md:text-base font-bold shadow-lg hover:bg-red-700 transition">強制結束遊戲</button>
+    </div>
+    
+    <!-- 右下角擲骰區 -->
+    <div id="dice-zone" class="absolute bottom-6 right-6 md:bottom-10 md:right-10 pointer-events-auto hidden flex flex-col items-center z-10">
+        <div id="dice-visual" class="text-6xl md:text-8xl mb-2 md:mb-4 text-center hidden drop-shadow-[0_0_15px_rgba(255,255,255,0.8)] text-white">⚅</div>
+        <button id="roll-dice-btn" class="bg-orange-500 text-white px-6 py-3 md:px-8 md:py-4 rounded-full text-xl md:text-3xl font-black shadow-[0_6px_0_#c2410c] active:translate-y-2 transition-all hover:scale-105 border-4 border-white">
+            換玩家擲骰！
+        </button>
+    </div>
+    
+    <!-- 中央訊息提示 -->
+    <div id="msg-box" class="fixed top-32 left-1/2 -translate-x-1/2 bg-cyan-900/95 text-white px-10 py-4 rounded-full text-2xl font-bold opacity-0 transition-all shadow-2xl border-2 border-cyan-400 whitespace-pre-line text-center z-20"></div>
+</div>
+
+<!-- 挑戰視窗 (是非題) -->
+<div id="task-modal" class="fixed inset-0 z-[60] hidden flex items-center justify-center bg-black/60 backdrop-blur-md pointer-events-auto p-4">
+    <div class="modal p-6 md:p-10 max-w-4xl w-full text-center bg-white rounded-[2rem] border-8 border-cyan-500 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+        <div id="task-timer-display" class="absolute -top-4 -right-4 md:-top-8 md:-right-8 bg-red-600 text-white rounded-full w-16 h-16 md:w-24 md:h-24 flex items-center justify-center text-3xl md:text-5xl font-black shadow-lg border-4 border-white hidden">10</div>
+        <h2 class="text-2xl md:text-3xl font-black text-cyan-800 mb-4 md:mb-6 flex flex-col md:flex-row items-center justify-center gap-2">
+            <span id="task-player-badge" class="px-3 py-1 rounded-lg text-white text-xl md:text-2xl"></span> 的購地挑戰！
+        </h2>
+        <div class="bg-cyan-50 p-6 md:p-10 rounded-3xl mb-6 border-4 border-cyan-200 shadow-inner min-h-[100px] flex items-center justify-center">
+            <p id="task-desc" class="text-2xl md:text-4xl font-bold leading-normal text-slate-800"></p>
+        </div>
+        <div class="flex flex-col md:flex-row gap-4 justify-center">
+            <button onclick="submitAnswer(true)" class="flex-1 bg-green-500 hover:bg-green-400 text-white py-6 md:py-12 rounded-3xl text-4xl md:text-6xl font-black shadow-[0_8px_0_#166534] active:translate-y-2 transition-all">⭕️ 是</button>
+            <button onclick="submitAnswer(false)" class="flex-1 bg-red-500 hover:bg-red-400 text-white py-6 md:py-12 rounded-3xl text-4xl md:text-6xl font-black shadow-[0_8px_0_#991b1b] active:translate-y-2 transition-all">❌ 非</button>
+        </div>
+    </div>
+</div>
+
+<!-- 超商找零小遊戲視窗 -->
+<div id="mart-modal" class="fixed inset-0 z-[60] hidden flex items-center justify-center bg-black/60 backdrop-blur-md pointer-events-auto p-4">
+    <div class="modal p-6 md:p-10 max-w-4xl w-full text-center bg-white rounded-[2rem] border-8 border-yellow-500 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+        <div id="mart-timer-display" class="absolute -top-4 -right-4 md:-top-8 md:-right-8 bg-red-600 text-white rounded-full w-16 h-16 md:w-24 md:h-24 flex items-center justify-center text-3xl md:text-5xl font-black shadow-lg border-4 border-white hidden">10</div>
+        <h2 class="text-2xl md:text-4xl font-black text-yellow-600 mb-4 md:mb-6">🏪 轉角便利超商：找零大作戰</h2>
+        <div class="bg-yellow-50 p-6 md:p-10 rounded-3xl mb-4 md:mb-8 border-4 border-yellow-200 shadow-inner min-h-[100px] flex items-center justify-center">
+            <p id="mart-desc" class="text-2xl md:text-4xl font-bold leading-normal text-slate-800"></p>
+        </div>
+        <p class="text-lg md:text-xl text-gray-500 mb-4 font-bold">店員的找零正確嗎？請在收下前決定！</p>
+        <div class="flex flex-col md:flex-row gap-4 justify-center">
+            <button onclick="submitMartAnswer(true)" class="flex-1 bg-blue-500 hover:bg-blue-400 text-white py-4 md:py-8 rounded-3xl text-2xl md:text-4xl font-black shadow-[0_6px_0_#1e3a8a] active:translate-y-2 transition-all">✅ 收下找零</button>
+            <button onclick="submitMartAnswer(false)" class="flex-1 bg-orange-500 hover:bg-orange-400 text-white py-4 md:py-8 rounded-3xl text-2xl md:text-4xl font-black shadow-[0_6px_0_#9a3412] active:translate-y-2 transition-all">✋ 提醒算錯了</button>
+        </div>
+    </div>
+</div>
+
+<!-- 結束前評分畫面 -->
+<div id="rating-screen" class="fixed inset-0 z-[70] hidden bg-slate-900 flex flex-col items-center justify-center p-8 pointer-events-auto">
+    <h1 class="text-5xl font-black text-white mb-10">🌟 遊戲結束！請各組為這場體驗評分 🌟</h1>
+    <div id="rating-grid" class="grid grid-cols-2 md:grid-cols-3 gap-6 w-full max-w-6xl"></div>
+</div>
+
+<!-- 結算畫面與歷程檢討 -->
+<div id="feedback-screen" class="fixed inset-0 z-[80] hidden bg-slate-900 flex flex-col items-center justify-start p-4 md:p-8 overflow-y-auto pointer-events-auto">
+    <div class="flex flex-col md:flex-row justify-between w-full max-w-6xl mb-6 md:mb-8 items-center mt-4 gap-4">
+        <h1 class="text-3xl md:text-5xl font-black text-yellow-400 drop-shadow-[0_0_10px_rgba(250,204,21,0.5)]">🏆 最終榮耀與歷程</h1>
+        <div class="flex gap-2 md:gap-4">
+            <button onclick="printCertificates()" class="bg-purple-600 text-white px-4 py-2 md:px-6 md:py-3 rounded-xl text-lg md:text-xl font-bold hover:bg-purple-500 shadow-lg border-2 border-purple-300">🖨️ 印發獎狀</button>
+            <button onclick="location.reload()" class="bg-cyan-500 text-white px-4 py-2 md:px-6 md:py-3 rounded-xl text-lg md:text-xl font-bold hover:bg-cyan-400 shadow-lg">🔄 再玩一次</button>
+        </div>
+    </div>
+    <div class="text-gray-400 mb-4">👇 點擊卡片可展開「答題因果與歷程解析」 👇</div>
+    <div id="ranking-container" class="max-w-6xl w-full flex flex-col gap-4 mb-10 pb-20"></div>
+</div>
+<div id="print-area"></div>
+
+<script>
+/**
+ * 方位大富翁 - 地產風雲 & 智慧題庫版
+ */
+
+let gameState = 'setup';
+let gameTime = 600;
+let timerInterval;
+let scene, camera, renderer, tiles = [];
+let players = [];
+let currentTurn = 0;
+let audioCtx, isMoving = false, ratingsDone = 0;
+let winCondition = 'time', winValue = 10;
+let currentQuestionObj = null, currentTileObj = null;
+let questionBank = [];
+let currentModalTimer = null; // 用於模態視窗的倒數計時器
+let sfxEnabled = true;
+
+const PAWN_HEX = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
+const PAWN_COLORS = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xec4899];
+const COLORS = { "East": 0xfca5a5, "South": 0x93c5fd, "West": 0x86efac, "North": 0xfde047 };
+
+// Built-in question banks can be loaded from JSON files (recommended for GitHub Pages deployment).
+// If you open this HTML via file://, many browsers will block fetch(); use GitHub Pages or a local server.
+const BUILTIN_QUESTION_BANKS = {
+    social_g4: 'questions/social_kanghsuan_g4_hometown.json',
+    social_nani_g6: 'questions/social_nani_g6.json',
+    math_kanghsuan_g5: 'questions/math_kanghsuan_g5.json'
+};
+
+async function loadBuiltinQuestions(bankVal) {
+    const relPath = BUILTIN_QUESTION_BANKS[bankVal];
+    if (!relPath) return null;
+    const res = await fetch(relPath, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`題庫載入失敗：${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new Error('題庫格式錯誤：不是 JSON 陣列');
+    return data;
+}
+
+// Default 200 Questions Fallback embedded directly to save teacher hassle
+const DEFAULT_QUESTIONS = [
+{"question": "花蓮縣位於台灣的東部，是台灣面積最大的縣市。", "answer": true, "explanation": "花蓮縣面積廣達4628平方公里，是全台最大。"},
+{"question": "花蓮縣的地形以平原為主，幾乎沒有高山。", "answer": false, "explanation": "花蓮地形多山，境內有中央山脈與海岸山脈，平原僅佔少數。"},
+{"question": "著名的『玉里麵』是花蓮縣玉里鎮的特色美食。", "answer": true, "explanation": "玉里麵又稱玉里大麵，是當地著名的傳統麵食。"},
+{"question": "赤科山是花蓮玉里著名的賞櫻花勝地。", "answer": false, "explanation": "赤科山是著名的賞『金針花』勝地，每年夏末秋初盛開。"},
+{"question": "秀姑巒溪是花蓮著名的泛舟勝地，因為水流湍急多險灘。", "answer": true, "explanation": "秀姑巒溪因水流湍急、多急流，因此成為著名的泛舟勝地。"},
+{"question": "花蓮的太魯閣國家公園以壯麗的大理岩峽谷地形聞名世界。", "answer": true, "explanation": "太魯閣峽谷是由立霧溪切割大理岩層所形成的奇景。"},
+{"question": "花蓮名產『麻糬』早期是阿美族人慶典時製作的傳統食物。", "answer": true, "explanation": "阿美族的傳統美食『杜侖』就是現代花蓮麻糬的前身。"},
+{"question": "玉里鎮是花蓮縣面積最大的鄉鎮，也是台灣面積最大的鎮。", "answer": true, "explanation": "玉里鎮面積達252平方公里，不僅是花蓮最大，也是全台最大的鎮。"},
+{"question": "玉里盛產的大西瓜，是因為當地為黏土土質所致。", "answer": false, "explanation": "玉里的西瓜之所以好吃，是因為種植在秀姑巒溪河床的『沙質土壤』。"},
+{"question": "花蓮縣東臨台灣海峽，西倚中央山脈。", "answer": false, "explanation": "花蓮縣東邊面臨的是『太平洋』，不是台灣海峽。"},
+{"question": "安通溫泉位於花蓮縣玉里鎮，是日治時期就已經開發的溫泉區。", "answer": true, "explanation": "安通溫泉歷史悠久，早年是日本人開發的警察專用溫泉浴場。"},
+{"question": "花蓮是全台灣原住民人口最多的一縣，以排灣族為最多。", "answer": false, "explanation": "花蓮原住民人口極多，但人數最多的是『阿美族』。"},
+{"question": "玉里大橋橫跨秀姑巒溪，是全台唯一位在板塊交界處的橋樑。", "answer": true, "explanation": "玉里大橋正好位於歐亞板塊與菲律賓海板塊的交界處，經常因地殼擠壓而變形。"},
+{"question": "花蓮盛產大理石，因此有『石頭之城』的美譽，帶動石材加工業。", "answer": true, "explanation": "花蓮的地質蘊藏豐富的大理石與玉石礦，帶動了當地的石材與水泥工業。"},
+{"question": "六十石山位於花蓮富里鄉，與玉里赤科山齊名，皆盛產金針花。", "answer": true, "explanation": "六十石山與赤科山是花蓮最著名的兩大金針花產區。"},
+{"question": "花蓮的氣候屬於熱帶氣候，一年四季都不會下雨。", "answer": false, "explanation": "花蓮屬於亞熱帶季風氣候，受季風與颱風影響，雨量其實非常豐沛。"},
+{"question": "玉里昔日被稱為『璞石閣』，是當地早期的舊地名。", "answer": true, "explanation": "璞石閣是玉里的舊稱，有一說是源自原住民語的音譯，也有人說是風沙大的意思。"},
+{"question": "花蓮港是台灣東部重要的國際商港，主要進口石油與煤炭。", "answer": false, "explanation": "花蓮港主要以『出口水泥、大理石與砂石』為主。"},
+{"question": "東華大學是花蓮縣境內著名的國立大學，校地廣大風景優美。", "answer": true, "explanation": "東華大學位於壽豐鄉，校園內有美麗的人工湖，是東部學術重鎮。"},
+{"question": "七星潭是一個美麗的內陸淡水湖泊。", "answer": false, "explanation": "七星潭其實是『海灣』，是面臨太平洋的礫石海灘，並不是湖泊。"},
+{"question": "玉里鎮位於花東縱谷平原的中段，農業發達，有著名的玉溪米。", "answer": true, "explanation": "玉里鎮位於縱谷平原，土壤肥沃，水源充足，盛產優質稻米。"},
+{"question": "花蓮的名產『剝皮辣椒』，是利用特殊技術將辣椒皮剝除後醃漬而成。", "answer": true, "explanation": "剝皮辣椒是花蓮代表性的伴手禮之一，常用來煮雞湯。"},
+{"question": "台灣最高的山峰『玉山』，其主峰完全位於花蓮縣境內。", "answer": false, "explanation": "玉山主峰位於南投縣、嘉義縣、高雄市交界，不在花蓮。花蓮境內最高的是秀姑巒山。"},
+{"question": "花蓮的北回歸線標誌公園位於瑞穗鄉。", "answer": true, "explanation": "台灣有三處北回歸線標誌，其中一處就在花蓮瑞穗鄉（另一處在豐濱，一處在嘉義水上）。"},
+{"question": "花蓮因為地形險峻，直到現代都沒有鐵路可以到達。", "answer": false, "explanation": "花蓮早在日治時期就開始修築鐵路，目前有北迴線與花東線鐵路串連。"},
+{"question": "玉里鎮因為沒有火車站，交通非常不便。", "answer": false, "explanation": "玉里鎮擁有『玉里車站』，是花東線鐵路的重要大站，普悠瑪與太魯閣號皆有停靠。"},
+{"question": "鯉魚潭是花蓮縣內最大的內陸湖泊，適合騎單車與踩天鵝船。", "answer": true, "explanation": "鯉魚潭位於壽豐鄉，是著名的觀光湖泊。"},
+{"question": "花蓮縣的行政中心位於玉里鎮。", "answer": false, "explanation": "花蓮縣的縣政府與行政中心位於『花蓮市』。"},
+{"question": "清水斷崖位於花蓮縣，是蘇花公路最著名的險峻景觀。", "answer": true, "explanation": "清水斷崖為幾近垂直臨海的懸崖，非常壯觀，是台灣八景之一。"},
+{"question": "花蓮的氣候在冬天時經常受到『西南季風』的影響。", "answer": false, "explanation": "台灣冬天主要受到『東北季風』的影響，西南季風是在夏天。"},
+{"question": "花蓮的海岸山脈主要是由火山岩與沉積岩構成。", "answer": true, "explanation": "海岸山脈的地質與中央山脈不同，多為海底火山活動與板塊推擠生成的岩石。"},
+{"question": "玉里鎮曾發現史前文化遺址，證明當地早期就有人類活動。", "answer": true, "explanation": "玉里鎮的「迪階橋遺址」等地曾出土石器與陶片。"},
+{"question": "秀姑巒溪是台灣唯一一條切穿海岸山脈的河川。", "answer": true, "explanation": "秀姑巒溪發源於中央山脈，向東切穿海岸山脈流入太平洋。"},
+{"question": "花蓮縣與台東縣合稱為『高屏地區』。", "answer": false, "explanation": "花蓮縣與台東縣合稱為『花東地區』，高屏地區指的是高雄與屏東。"},
+{"question": "花蓮的太魯閣族以精湛的織布技術與紋面傳統聞名。", "answer": true, "explanation": "太魯閣族過去與泰雅族同源，皆有傳統的紋面文化與高超的織布技巧。"},
+{"question": "玉里鎮的氣候非常寒冷，冬天經常下雪。", "answer": false, "explanation": "玉里鎮位於平地，氣候溫暖，冬天極少下雪。"},
+{"question": "花蓮的文旦柚在中秋節前後是盛產期，以瑞穗鄉鶴岡最為知名。", "answer": true, "explanation": "『鶴岡文旦』是花蓮非常著名的農特產品，品質優良。"},
+{"question": "花蓮縣因為人口眾多，是全台灣人口密度最高的縣市。", "answer": false, "explanation": "花蓮縣面積最大但人口較少，是全台灣人口密度『最低』的縣市之一。"},
+{"question": "位於花蓮的『遠雄海洋公園』是東台灣最大的主題樂園。", "answer": true, "explanation": "遠雄海洋公園結合了遊樂設施與海洋生物表演，吸引許多觀光客。"},
+{"question": "玉里鎮南接富里鄉，北接瑞穗鄉，是花東縱谷的交通要衝。", "answer": true, "explanation": "玉里鎮位於縱谷中段，是南區的重要交通與商業中心。"},
+{"question": "花蓮的海岸線平直單調，完全沒有任何漁港。", "answer": false, "explanation": "花蓮擁有花蓮漁港、石梯坪漁港等多處重要漁港，定置漁網產業也很發達。"},
+{"question": "花蓮的地震頻繁，是因為位在歐亞板塊與菲律賓海板塊的交界帶。", "answer": true, "explanation": "台灣東部位於板塊碰撞帶，因此地質活動與地震非常頻繁。"},
+{"question": "花蓮的『林田山林業文化園區』保留了過去伐木時期的歷史遺跡。", "answer": true, "explanation": "林田山過去是繁華的伐木聚落，有「小上海」之稱，現已轉型為觀光園區。"},
+{"question": "玉里鎮因為缺乏水源，無法種植水稻，只能種植耐旱作物。", "answer": false, "explanation": "玉里鎮有秀姑巒溪及其支流流經，水源豐沛，是台灣東部重要的穀倉。"},
+{"question": "花蓮的『石梯坪』擁有發達的海蝕階地與壺穴景觀。", "answer": true, "explanation": "石梯坪的地質景觀非常特殊，是觀察海岸地形的好去處。"},
+{"question": "花蓮是台灣唯一生產石油的縣市。", "answer": false, "explanation": "花蓮並不盛產石油，台灣天然氣與少量石油多產於苗栗一帶。"},
+{"question": "玉里鎮有著名的『台灣黑熊教育館』，推廣黑熊的保育知識。", "answer": true, "explanation": "玉里鄰近玉山國家公園東部園區(瓦拉米步道)，是黑熊重要棲地，因此設立了教育館。"},
+{"question": "花蓮的傳統產業只有農業，沒有任何工業。", "answer": false, "explanation": "花蓮除了農業，還有發達的石材加工業、水泥業、深層海水等工業。"},
+{"question": "花蓮的『瑞穗牧場』以生產新鮮牛乳與乳製品聞名。", "answer": true, "explanation": "瑞穗地區的酪農業發達，瑞穗牧場更是知名景點，鮮奶品質佳。"},
+{"question": "從台北到花蓮，搭乘火車是最主要且快速的大眾運輸方式。", "answer": true, "explanation": "透過北迴鐵路搭乘太魯閣號或普悠瑪號，是來往台北花蓮最快的方式。"},
+{"question": "台灣的氣候北部多雨，南部則是夏雨冬乾。", "answer": true, "explanation": "北部受東北季風影響冬季多雨，南部冬季則為枯水期。"},
+{"question": "台灣最高的建築物是位於高雄市的 85 大樓。", "answer": false, "explanation": "台灣最高的建築物是台北 101 大樓。"},
+{"question": "苗栗縣是台灣主要的客家族群聚居地之一。", "answer": true, "explanation": "苗栗與新竹地區有高比例的客家人口，保留了豐富的客家文化。"},
+{"question": "嘉南平原是台灣面積最大的平原，被稱為台灣的穀倉。", "answer": true, "explanation": "嘉南平原由濁水溪、曾文溪等多條河川沖積而成，農業極為發達。"},
+{"question": "日月潭位於南投縣，是台灣最大的天然湖泊。", "answer": true, "explanation": "日月潭風景秀麗，是台灣中部的知名觀光勝地。"},
+{"question": "台灣的地形西半部多高山，東半部多平原。", "answer": false, "explanation": "台灣地形『東高西低』，西半部多為平原與台地，東半部多高山。"},
+{"question": "宜蘭縣的『三星蔥』因為水質好、氣候適宜，品質非常優良。", "answer": true, "explanation": "宜蘭三星鄉出產的青蔥聞名全台。"},
+{"question": "台南市有許多荷蘭人與鄭成功時期留下的歷史古蹟，被稱為『文化古都』。", "answer": true, "explanation": "台南市如安平古堡、赤崁樓等，都是極具歷史價值的古蹟。"},
+{"question": "澎湖群島主要由大理岩構成，地形非常高聳。", "answer": false, "explanation": "澎湖群島主要由『玄武岩』構成，地形平坦，沒有高山。"},
+{"question": "新北市的平溪區以放天燈的傳統文化活動聞名。", "answer": true, "explanation": "每年元宵節的平溪天燈節吸引了國內外大量遊客。"},
+{"question": "高科技產業（如台積電）主要集中在農業為主的雲林縣。", "answer": false, "explanation": "高科技產業主要集中在新竹、台中、台南等科學園區。"},
+{"question": "彰化縣的『八卦山大佛』是當地的著名地標。", "answer": true, "explanation": "八卦山大佛歷史悠久，是彰化的重要象徵。"},
+{"question": "屏東縣位於台灣的最南端，氣候炎熱，盛產熱帶水果。", "answer": true, "explanation": "屏東盛產蓮霧、芒果、木瓜等熱帶水果。"},
+{"question": "台灣的『櫻花鉤吻鮭』是珍貴的海洋魚類，生活在溫暖的太平洋。", "answer": false, "explanation": "櫻花鉤吻鮭是『國寶級的淡水特有亞種』，生活在雪霸國家公園高山冰冷溪流中。"},
+{"question": "基隆市因為冬季經常下雨，被稱為『雨港』。", "answer": true, "explanation": "基隆受東北季風與地形影響，冬季降雨日數極多。"},
+{"question": "桃園國際機場是台灣最大、最繁忙的國際機場。", "answer": true, "explanation": "桃園機場是台灣連通國際的最主要門戶。"},
+{"question": "阿里山國家風景區位於台中市。", "answer": false, "explanation": "阿里山位於『嘉義縣』。"},
+{"question": "新竹市因為風大，盛產米粉與貢丸，被稱為『風城』。", "answer": true, "explanation": "新竹獨特的九降風造就了當地特殊的風乾食品產業。"},
+{"question": "台東縣的『池上鄉』以生產品質優良的池上米聞名。", "answer": true, "explanation": "池上鄉因水質純淨、日夜溫差大，種出的米非常好吃。"},
+{"question": "台灣的河流通常長度很長，水流平緩，非常適合大型船隻航行。", "answer": false, "explanation": "台灣河川『短小流急』，枯水與豐水期水量差異大，不適合內河航運。"},
+{"question": "金門縣因過去戰地歷史，留有許多坑道與風獅爺文化。", "answer": true, "explanation": "金門的戰地遺跡與鎮風避邪的風獅爺是當地最大特色。"},
+{"question": "馬祖列島位於台灣海峽，以藍眼淚奇景吸引遊客。", "answer": true, "explanation": "馬祖夜間海面的發光藻類被稱為藍眼淚。"},
+{"question": "台中市的『高美濕地』是觀察潮間帶生態與看夕陽的好地方。", "answer": true, "explanation": "高美濕地擁有豐富的底棲生物與水鳥生態。"},
+{"question": "綠島與蘭嶼都是火山活動形成的島嶼，位於台東縣外海。", "answer": true, "explanation": "兩者皆為安山岩構成的火山島。"},
+{"question": "台灣的『梅雨季』通常發生在每年的 11 月到 12 月。", "answer": false, "explanation": "台灣的梅雨季大多發生在每年的 5 月到 6 月。"},
+{"question": "雲林縣的西螺鎮以生產品質優良的『醬油』聞名。", "answer": true, "explanation": "西螺因水質與氣候適宜，釀造醬油產業歷史悠久。"},
+{"question": "高雄港是台灣最大的商港，也是世界著名的貨櫃港。", "answer": true, "explanation": "高雄港吞吐量極大，是台灣進出口貿易的命脈。"},
+{"question": "台灣原住民族中，達悟族主要居住在南投縣的山區。", "answer": false, "explanation": "達悟族主要居住在台東縣外海的『蘭嶼』。"},
+{"question": "台北盆地在夏季時，常因為盆地地形不易散熱而非常炎熱。", "answer": true, "explanation": "盆地地形容易產生熱島效應，使夏季氣溫偏高。"},
+{"question": "『國家公園』設立的目的是為了大量開發自然資源以賺取金錢。", "answer": false, "explanation": "國家公園是為了保護特有的自然風景、野生動植物及史蹟。"},
+{"question": "墾丁國家公園位於屏東縣，是台灣唯一涵蓋陸地與海域的國家公園。", "answer": true, "explanation": "墾丁擁有豐富的珊瑚礁生態與熱帶海岸林。"},
+{"question": "台灣東部地區因為地形平坦，所以人口比西部地區多很多。", "answer": false, "explanation": "台灣東部多山，交通較不便，人口密度遠低於西部。"},
+{"question": "台南市的『七股區』過去以曬鹽產業聞名，現有鹽山景觀。", "answer": true, "explanation": "七股鹽山是早期鹽業發展留下的觀光地標。"},
+{"question": "台灣的颱風多半在冬季侵襲，並帶來乾燥的冷空氣。", "answer": false, "explanation": "台灣的颱風多集中在夏、秋兩季，會帶來強風豪雨。"},
+{"question": "新北市的『鶯歌區』以陶瓷產業聞名全台，被稱為陶瓷老街。", "answer": true, "explanation": "鶯歌的陶瓷工藝歷史悠久，是著名的陶瓷重鎮。"},
+{"question": "嘉義縣的『東石漁港』與『布袋漁港』是著名的養殖牡蠣產地。", "answer": true, "explanation": "嘉義沿海地區養殖漁業發達，牡蠣（蚵仔）產量極大。"},
+{"question": "陽明山國家公園以豐富的火山地質景觀與溫泉聞名。", "answer": true, "explanation": "陽明山區有許多噴氣孔與硫磺溫泉，屬於大屯火山群。"},
+{"question": "台灣高鐵的通車，大幅縮短了台灣東部各縣市的交通時間。", "answer": false, "explanation": "台灣高鐵目前只行駛於『台灣西部』，並未到達東部。"},
+{"question": "台中市是台灣中部的文化與經濟中心，氣候較為溫和適中。", "answer": true, "explanation": "台中市氣候適宜，近年來人口與經濟發展迅速。"},
+{"question": "『泥火山』是高雄市燕巢區獨特的地理景觀。", "answer": true, "explanation": "燕巢有著名的烏山頂泥火山，是地下泥漿噴發的奇景。"},
+{"question": "台灣的農村近年來面臨人口老化與年輕人外流到都市的問題。", "answer": true, "explanation": "這是我國目前普遍面臨的城鄉發展不均現象。"},
+{"question": "彰化縣的『鹿港鎮』在清朝時期曾是台灣重要的商港之一。", "answer": true, "explanation": "台灣俗語『一府二鹿三艋舺』中的『二鹿』就是指鹿港。"},
+{"question": "台灣的森林資源貧乏，所有的木材都必須依賴進口。", "answer": false, "explanation": "台灣早期林業發達，擁有豐富的森林資源，現今為保護生態才減少砍伐並依賴進口。"},
+{"question": "雪霸國家公園境內有台灣第二高峰『雪山』。", "answer": true, "explanation": "雪山主峰海拔3886公尺，是台灣第二高山。"},
+{"question": "金門的特產包含了高粱酒與用砲彈鋼片打製的菜刀。", "answer": true, "explanation": "金門高粱酒與金門菜刀是當地最具代表性的名產。"},
+{"question": "南投縣是台灣唯一沒有靠海的內陸縣。", "answer": true, "explanation": "南投縣四面環山，是全台唯一不臨海的縣。"},
+{"question": "高雄市的『美濃區』保留了完整的客家文化與紙傘工藝。", "answer": true, "explanation": "美濃是南台灣重要的客家聚落，油紙傘是當地特色。"},
+{"question": "台灣的火力發電廠大多使用太陽能與風力來發電。", "answer": false, "explanation": "火力發電廠是使用『煤炭、天然氣或石油』等化石燃料來發電。"},
+{"question": "新北市的『野柳地質公園』以海蝕地形『女王頭』聞名。", "answer": true, "explanation": "野柳的奇岩怪石是受到風化與海浪侵蝕所形成。"},
+{"question": "屏東縣的『東港鎮』是黑鮪魚的主要捕撈漁港之一。", "answer": true, "explanation": "每年春末夏初的黑鮪魚季是東港的一大盛事。"},
+{"question": "台灣早期先民渡海來台時，大多選擇東部海岸作為登陸與開墾的首選。", "answer": false, "explanation": "先民渡海多從『西部』沿海登陸，因為西部有較多平原適合農耕。"},
+{"question": "台南市的『曾文水庫』是台灣蓄水量最大的水庫。", "answer": true, "explanation": "曾文水庫主要供應嘉南平原的農業灌溉與民生用水。"},
+{"question": "澎湖的『石滬』是當地漁民利用潮汐捕魚的傳統智慧，以雙心石滬最有名。", "answer": true, "explanation": "石滬是利用玄武岩在潮間帶堆砌成的捕魚陷阱。"},
+{"question": "台灣的高速公路目前只有一條，就是國道一號（中山高速公路）。", "answer": false, "explanation": "台灣目前有多條高速公路，包含國道三號（福爾摩沙高速公路）與國道五號（蔣渭水高速公路）等。"},
+{"question": "新竹科學園區被稱為『台灣的矽谷』，是半導體產業的重鎮。", "answer": true, "explanation": "竹科是台灣第一個科學園區，帶動了台灣的高科技產業發展。"},
+{"question": "『溫室效應』加劇會導致全球暖化，使台灣夏天的氣溫越來越高。", "answer": true, "explanation": "全球暖化也可能導致極端氣候，如暴雨或乾旱頻率增加。"},
+{"question": "南投縣的『集集鎮』以生產香蕉和集集支線鐵道觀光聞名。", "answer": true, "explanation": "集集鐵路支線原本是為了運送建設水庫的材料，現在轉型為觀光鐵道。"},
+{"question": "桃園市的大溪區以生產好吃的『老豆腐』和雕刻精美的木器聞名。", "answer": true, "explanation": "大溪豆干與大溪木藝是當地兩大特色產業。"},
+{"question": "台灣西部的河川因為坡度陡峭，水流比東部的河川還要急促。", "answer": false, "explanation": "台灣『東部』的河川因為山脈緊鄰海岸，坡度比西部更陡峭、水流更急促。"},
+{"question": "為了保護自然生態，我們應該盡量減少使用一次性塑膠產品。", "answer": true, "explanation": "減少塑膠垃圾可以避免海洋生物誤食，保護生態環境。"},
+{"question": "嘉義市最著名的美食之一是『火雞肉飯』。", "answer": true, "explanation": "嘉義火雞肉飯是聞名全台的地方特色小吃。"},
+{"question": "『土石流』通常發生在平坦的都市區域，與山區無關。", "answer": false, "explanation": "土石流通常發生在『山區』，特別是坡度陡峭且土壤鬆軟的河谷，在大雨後容易爆發。"},
+{"question": "新北市的『九份』過去因為開採金礦而繁華，現在則是著名的山城觀光景點。", "answer": true, "explanation": "九份老街保留了過去礦業聚落的建築特色。"},
+{"question": "台灣的『原住民族』只有阿美族與泰雅族兩個族群。", "answer": false, "explanation": "台灣目前經政府承認的原住民族共有 16 族。"},
+{"question": "台南市的『白河區』以種植蓮花聞名，夏天有美麗的蓮花季。", "answer": true, "explanation": "白河有『蓮鄉』之稱，盛產蓮子與蓮藕。"},
+{"question": "位於台北市的『國立故宮博物院』，收藏了大量珍貴的中國歷代文物。", "answer": true, "explanation": "故宮博物院是世界著名的博物館之一，知名展品如翠玉白菜。"},
+{"question": "因為台灣山地多，為了方便交通，我們應該把所有的山都剷平蓋高速公路。", "answer": false, "explanation": "過度開發山坡地會破壞生態，並引發土石流等嚴重環境災害。"},
+{"question": "雲林縣的『北港鎮』有著名的朝天宮，是媽祖信仰的重鎮。", "answer": true, "explanation": "北港朝天宮每年都有盛大的媽祖遶境進香活動。"},
+{"question": "屏東縣的『恆春半島』因為氣候寒冷，所以特產是高山茶。", "answer": false, "explanation": "恆春半島氣候炎熱，特產是洋蔥、落山風與墾丁觀光，高山茶多產於中高海拔山區。"},
+{"question": "『捷運』是一種只在水上行駛的大眾交通工具。", "answer": false, "explanation": "捷運是『大眾捷運系統』，主要在高架橋或地下隧道行駛，並不在水上。"},
+{"question": "台東縣的『知本溫泉』是東台灣著名的溫泉勝地。", "answer": true, "explanation": "知本溫泉水質優良，帶動了當地的觀光飯店發展。"},
+{"question": "台灣的『水庫』除了提供民生與農業用水，有些還具有水力發電的功能。", "answer": true, "explanation": "例如石門水庫、曾文水庫等，都兼具發電、防洪與蓄水功能。"},
+{"question": "『登革熱』是一種主要透過蚊子叮咬傳播的傳染病，在夏天容易流行。", "answer": true, "explanation": "清除積水容器是預防登革熱最有效的方法。"},
+{"question": "新竹縣的『內灣老街』是早期林業與礦業發展留下的客家聚落。", "answer": true, "explanation": "內灣線鐵路與內灣戲院都是當地著名的歷史景點。"},
+{"question": "台灣的『沙塵暴』主要來自東南亞的熱帶雨林。", "answer": false, "explanation": "台灣的沙塵暴通常是在冬春之交，隨著強烈大陸冷氣團從『中國大陸華北及內蒙古』一帶吹來。"},
+{"question": "宜蘭縣的『冬山河親水公園』是利用河川整治後規劃而成的遊憩區。", "answer": true, "explanation": "冬山河每年夏天會舉辦著名的國際童玩藝術節。"},
+{"question": "苗栗縣的『三義鄉』是台灣著名的木雕藝術重鎮。", "answer": true, "explanation": "三義木雕街聚集了許多木雕師傅與藝品店。"},
+{"question": "台灣的『工業區』通常設立在市中心人口最密集的地方，以方便員工上班。", "answer": false, "explanation": "工業區通常設立在『郊區或交通便利的地方』，以避免工廠噪音與污染影響市區居民。"},
+{"question": "南投縣的『清境農場』因為海拔較高，夏天氣候涼爽，是避暑勝地。", "answer": true, "explanation": "清境農場有青青草原與綿羊秀，風景類似歐洲。"},
+{"question": "台南市的『黑面琵鷺生態保護區』，每年冬天會有珍貴的候鳥來這裡過冬。", "answer": true, "explanation": "黑面琵鷺是國際瀕危的保育類鳥類，曾文溪口是牠們重要的度冬地。"},
+{"question": "『地震』發生時，應該立刻搭乘電梯逃生，速度比較快。", "answer": false, "explanation": "地震時『絕對不可以』搭乘電梯，以免停電受困，應走樓梯避難。"},
+{"question": "高雄市的『旗津區』是一個狹長的沙洲半島，必須搭乘渡輪或過隧道才能抵達。", "answer": true, "explanation": "旗津有著名的天后宮、海產街與海岸公園。"},
+{"question": "台灣四面環海，所以水資源絕對用不完，不需要節約用水。", "answer": false, "explanation": "台灣地形陡峭，雨水很快流入海中，加上降雨時間不均，因此常面臨缺水危機，必須節約用水。"},
+{"question": "台中市的『大甲區』以鎮瀾宮媽祖遶境和名產芋頭聞名。", "answer": true, "explanation": "大甲芋頭品質優良，媽祖遶境更是國際級的宗教盛事。"},
+{"question": "屏東縣的『小琉球』是台灣唯一的珊瑚礁島嶼，盛產麻花捲。", "answer": true, "explanation": "小琉球生態豐富，近年來也是著名的觀看海龜勝地。"},
+{"question": "『老街』是現代人為了觀光而全新建造的商業區。", "answer": false, "explanation": "『老街』通常是保留了早期城鎮發展歷史與傳統建築的舊街道。"},
+{"question": "彰化縣的『田尾鄉』有公路花園，是台灣重要的花卉產地。", "answer": true, "explanation": "田尾鄉栽種各式各樣的花卉，有花鄉之稱。"},
+{"question": "『都市更新』是為了改善老舊社區的居住環境與公共安全而進行的重建計畫。", "answer": true, "explanation": "都市更新可以讓市容變美，並提升建築物的抗震能力。"},
+{"question": "新北市的『淡水區』位於淡水河口，有紅毛城與美麗的夕陽景觀。", "answer": true, "explanation": "淡水是北台灣重要的歷史港口與觀光重鎮。"},
+{"question": "台灣的農夫在夏天種植高麗菜時，通常會選擇在平地種植，因為比較溫暖。", "answer": false, "explanation": "高麗菜喜歡冷涼的氣候，夏天平地太熱，所以台灣夏天的高麗菜多半種在『高山地區』（如梨山）。"},
+{"question": "基隆市的『廟口夜市』以豐富的海鮮與多樣的地方小吃聞名。", "answer": true, "explanation": "基隆廟口夜市是北台灣最著名的夜市之一，鼎邊趖是其特色小吃。"},
+{"question": "『偏鄉地區』因為醫療與教育資源相對缺乏，需要政府與社會給予更多的協助。", "answer": true, "explanation": "縮短城鄉差距是國家發展的重要課題。"},
+{"question": "台東縣的『太麻里』有著名的金針山，也能看見美麗的日出。", "answer": true, "explanation": "太麻里被稱為日昇之鄉，除了金針花，也有著名的釋迦。"},
+{"question": "『再生能源』指的是像石油、煤炭這類用完就沒有的能源。", "answer": false, "explanation": "『再生能源』指的是太陽能、風能、水力等可以持續循環利用且不會枯竭的能源。"},
+{"question": "新竹縣的『北埔鄉』有著名的冷泉，也是客家擂茶的發源地之一。", "answer": true, "explanation": "北埔老街保留了許多客家傳統美食與歷史古蹟。"},
+{"question": "台灣的鐵路系統是成『十字型』貫穿台灣東西南北。", "answer": false, "explanation": "台灣的鐵路系統是『環島型』的，沿著海岸線與縱谷環繞全台灣。"},
+{"question": "台北市的『大稻埕』在清末與日治時期是台灣重要的茶葉與布料貿易中心。", "answer": true, "explanation": "現在的大稻埕迪化街仍是著名的南北貨與中藥材集散地。"},
+{"question": "『休閒農業』是將傳統農業結合觀光，讓遊客體驗採果、農作樂趣的產業轉型。", "answer": true, "explanation": "休閒農場與觀光果園是台灣農業轉型的重要方向。"},
+{"question": "嘉義縣的『北回歸線太陽館』標誌著熱帶與溫帶的分界線。", "answer": false, "explanation": "北回歸線是『熱帶與亞熱帶』的分界線，不是溫帶。"},
+{"question": "桃園市的『石門水庫』除了供應大台北地區用水，也是著名的活魚多吃美食地。", "answer": true, "explanation": "石門水庫周邊有許多活魚餐廳，是當地的觀光特色。"},
+{"question": "台灣東部的『海岸山脈』與『中央山脈』之間夾著的平原稱為『花東縱谷』。", "answer": true, "explanation": "花東縱谷是歐亞板塊與菲律賓海板塊擠壓形成的狹長平原。"},
+{"question": "花蓮著名的『大理石』是因為石灰岩經過高溫高壓變質而成的。", "answer": true, "explanation": "大理石是變質岩的一種，由石灰岩變質而來。"},
+{"question": "台灣的氣候因為有北回歸線通過，所以全島都是熱帶氣候。", "answer": false, "explanation": "北回歸線以北是亞熱帶氣候，以南才是熱帶氣候。"},
+{"question": "『泥石流』的發生通常是因為山坡地被過度開發，失去水土保持能力。", "answer": true, "explanation": "過度砍伐森林種植淺根作物，會讓山坡地容易發生土石流。"},
+{"question": "新北市的『瑞芳區』過去因盛產黃金而繁榮，現在則是九份與金瓜石觀光區。", "answer": true, "explanation": "金瓜石與九份的礦業歷史是當地重要的文化資產。"},
+{"question": "台灣最大的島嶼是位於東部外海的綠島。", "answer": false, "explanation": "台灣周邊最大的離島是『澎湖本島』。"},
+{"question": "嘉義縣的阿里山以神木、日出、雲海、櫻花與高山茶聞名。", "answer": true, "explanation": "阿里山是台灣最具代表性的國際觀光景點之一。"},
+{"question": "台灣四面環海，最大的海港『高雄港』位於台灣的最北端。", "answer": false, "explanation": "高雄港位於台灣『西南部』。"},
+{"question": "『休耕』是指農田在一段時間內停止種植作物，讓土地休息恢復地力。", "answer": true, "explanation": "休耕期間通常會種植綠肥作物（如波斯菊、油菜花）來增加土壤養分。"},
+{"question": "花蓮的『豐年祭』是太魯閣族每年最重要的祭典。", "answer": false, "explanation": "豐年祭是『阿美族』感謝神明與祖先賜予豐收的傳統祭典。"},
+{"question": "台南市的『安平古堡』是西班牙人佔領台灣時建造的。", "answer": false, "explanation": "安平古堡（熱蘭遮城）是『荷蘭人』建造的。"},
+{"question": "高雄市的『六龜區』有著名的『十八羅漢山』，是由礫岩構成的特殊地形。", "answer": true, "explanation": "十八羅漢山有『台灣小桂林』之稱。"},
+{"question": "為了減少碳排放，我們應該多搭乘大眾運輸工具，少開私家車。", "answer": true, "explanation": "搭乘捷運、公車可以有效降低空氣污染與溫室氣體排放。"},
+{"question": "台灣的『高山症』通常發生在平地，是因為天氣太熱引起的。", "answer": false, "explanation": "高山症發生在『高海拔山區』，是因為空氣稀薄、氧氣不足所引起。"},
+{"question": "宜蘭縣三面環山，東臨太平洋，地形像一個畚箕，被稱為『蘭陽平原』。", "answer": true, "explanation": "蘭陽平原由蘭陽溪沖積而成，農業發達。"},
+{"question": "台灣的『水力發電』大多建立在水流平緩、沒有高低落差的平原地區。", "answer": false, "explanation": "水力發電需要『水位高低落差』的能量，所以多建在山區的河谷與水庫。"},
+{"question": "新竹市的『城隍廟』周邊聚集了許多傳統新竹美食，如貢丸湯與炒米粉。", "answer": true, "explanation": "城隍廟不僅是信仰中心，也是重要的小吃集散地。"},
+{"question": "台灣東部的海域較深，西部的海域較淺，因此西部多沙灘，東部多岩岸。", "answer": true, "explanation": "東部緊臨太平洋海溝，西部則是台灣海峽的淺大陸棚。"},
+{"question": "花蓮的『七星潭』因為有七個星星形狀的湖泊而得名。", "answer": false, "explanation": "七星潭以前的確有湖泊，但現在已被填平，我們現在看到的七星潭是一個美麗的新月形『海灣』。"},
+{"question": "『有機農業』是指在種植過程中不使用化學肥料與農藥的農業方式。", "answer": true, "explanation": "有機農業有助於保護土壤生態與消費者健康。"},
+{"question": "台灣的『西南氣流』通常在冬天帶來大量的降雨。", "answer": false, "explanation": "西南氣流通常在『夏天』伴隨梅雨或颱風引進，帶來致災性豪雨。"},
+{"question": "雲林縣的『古坑鄉』因為氣候與土壤適宜，是台灣著名的咖啡產地。", "answer": true, "explanation": "古坑咖啡與華山風景區是當地的觀光亮點。"},
+{"question": "苗栗縣的『大湖鄉』在每年冬季是盛產草莓的重鎮。", "answer": true, "explanation": "大湖草莓是台灣非常著名的冬季水果。"},
+{"question": "台灣的『人口老化』現象代表新生兒數量增加，老年人數量減少。", "answer": false, "explanation": "人口老化是指『老年人口比例增加，生育率下降（少子化）』。"},
+{"question": "屏東縣的『墾丁』地區因為地處熱帶，有豐富的珊瑚礁與熱帶季風林生態。", "answer": true, "explanation": "墾丁國家公園是台灣重要的熱帶生態保護區。"},
+{"question": "『水資源回收中心』（污水處理廠）的主要功能是將海水淡化變成飲用水。", "answer": false, "explanation": "污水處理廠是處理家庭或工業廢水，使其淨化後再排入河川或海洋，避免污染。"},
+{"question": "台東縣的『綠島』過去曾是關押政治犯的監獄，現在則是觀光與潛水勝地。", "answer": true, "explanation": "綠島的人權文化園區見證了台灣的歷史發展。"},
+{"question": "台灣西部的鐵路為了截彎取直，興建了『南迴鐵路』。", "answer": false, "explanation": "『南迴鐵路』是連接屏東與台東（南部與東部）的鐵路。"},
+{"question": "高雄市的『美濃』除了油紙傘，也盛產好吃的白玉蘿蔔。", "answer": true, "explanation": "白玉蘿蔔是美濃冬季的特色農作物。"},
+{"question": "台灣的『黑熊』胸前有V字型的白色斑紋，是台灣特有的保育類動物。", "answer": true, "explanation": "台灣黑熊多棲息在中高海拔的原始森林中。"},
+{"question": "新北市的『烏來』是泰雅族的聚落，有著名的溫泉與瀑布景觀。", "answer": true, "explanation": "烏來也是北部重要的原住民文化體驗區。"},
+{"question": "台灣的『茶葉』大多種植在炎熱的南部平原地區。", "answer": false, "explanation": "茶樹喜歡溫暖濕潤且排水良好的『丘陵或山坡地』，如阿里山、坪林、鹿谷等地。"},
+{"question": "花蓮的『石梯坪』是因為海浪不斷拍打海岸，侵蝕岩石所形成的海蝕地形。", "answer": true, "explanation": "海浪的差異侵蝕造就了石梯坪如階梯般的地貌。"},
+{"question": "嘉義的『布袋鎮』過去因為發達的曬鹽業被稱為鹽田的故鄉，現有高跟鞋教堂。", "answer": true, "explanation": "布袋鹽場過去是台灣重要的鹽產地。"},
+{"question": "台灣四面環海，所以在台灣任何地方往下挖都能挖出石油。", "answer": false, "explanation": "台灣缺乏能源礦產，絕大部分的石油與天然氣都必須仰賴進口。"},
+{"question": "台東縣的『蘭嶼』保留了達悟族傳統的半穴居建築與飛魚祭文化。", "answer": true, "explanation": "半穴居是達悟族為了防禦颱風強風而設計的傳統建築。"},
+{"question": "新竹的『九降風』是因為西南季風經過雪山山脈產生的焚風現象。", "answer": false, "explanation": "九降風是秋末冬初時強烈的『東北季風』。"},
+{"question": "『都會區』通常人口密集、工商業發達，交通網絡也比較完善。", "answer": true, "explanation": "這是都市發展的特徵，但同時也面臨房價高、交通擁擠等問題。"},
+{"question": "花蓮的『豐濱鄉』有著名的『親不知子海上古道』，建在險峻的斷崖上。", "answer": true, "explanation": "這條古道過去是原住民往來的險路，現在改建為觀光天空步道。"},
+{"question": "台灣的『外島地區』（如金門、馬祖）因為距離較遠，現在依然沒有機場，只能坐船。", "answer": false, "explanation": "金門、馬祖、澎湖等主要外島皆建有『機場』，搭乘飛機非常便利。"},
+{"question": "桃園市的『拉拉山』以生產品質優良的水蜜桃與神木群聞名。", "answer": true, "explanation": "拉拉山（達觀山）位於中高海拔，氣候適合溫帶水果生長。"},
+{"question": "台灣因為板塊擠壓，所以地質非常穩定，很少發生地震。", "answer": false, "explanation": "正因為板塊擠壓，台灣地層多斷層，地震『非常頻繁』。"},
+{"question": "花蓮的『瑞穗溫泉』水質富含鐵質，接觸空氣後會呈現黃濁色，被稱為生男之泉。", "answer": true, "explanation": "瑞穗溫泉與紅葉溫泉是花蓮南區著名的溫泉區。"},
+{"question": "台南市的『七股』除了有鹽山，還有廣大的潟湖地形，適合養殖蚵仔。", "answer": true, "explanation": "七股潟湖是台灣最大的潟湖，生態豐富。"},
+{"question": "『保護區』的設立是為了讓民眾可以隨意進出打獵與採摘稀有植物。", "answer": false, "explanation": "保護區是為了『禁止破壞與干擾』，以保護珍貴的動植物棲地與自然景觀。"},
+{"question": "台北市的『陽明山』舊稱『草山』，因為長滿了芒草。", "answer": true, "explanation": "秋天時陽明山的芒花隨風搖曳，是著名的景觀。"},
+{"question": "台灣的『養殖漁業』大多集中在東部海岸，因為那裡的海水比較深。", "answer": false, "explanation": "養殖漁業大多集中在『西部沿海』的淺灘與魚塭（如嘉義、台南）。"},
+{"question": "花蓮縣的『秀林鄉』面積非常廣大，甚至比許多台灣西部的縣市還要大。", "answer": true, "explanation": "秀林鄉是全台面積最大的鄉鎮（玉里是最大的鎮），太魯閣國家公園大部分位於此鄉。"},
+{"question": "『都市化』是指農村人口大量移往都市，造成都市範圍擴大與農村沒落的過程。", "answer": true, "explanation": "台灣在工商業起飛後，都市化現象非常明顯。"},
+{"question": "花蓮的『富里鄉』也是著名的稻米產區，與池上鄉相鄰。", "answer": true, "explanation": "富里鄉出產的富麗米品質極佳，是東部重要的米倉。"}
+];
+
+// --- 設置與 JSON ---
+document.getElementById('json-upload').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+        try {
+            questionBank = JSON.parse(evt.target.result);
+            document.getElementById('json-status').innerText = `✅ 成功載入 ${questionBank.length} 題！`;
+            document.getElementById('json-status').classList.replace('text-orange-600', 'text-green-600');
+        } catch (err) { alert('JSON 格式錯誤。'); }
+    };
+    reader.readAsText(file);
+});
+
+function updateWinValueLabel() {
+    const cond = document.getElementById('win-condition').value;
+    const lbl = document.getElementById('win-label'), input = document.getElementById('win-value');
+    if(cond === 'time') { lbl.innerText = '時間(分鐘)'; input.value = 10; input.disabled=false; }
+    else if(cond === 'points') { lbl.innerText = '目標資產($)'; input.value = 5000; input.disabled=false; }
+    else if(cond === 'laps') { lbl.innerText = '目標圈數'; input.value = 3; input.disabled=false; }
+    else if(cond === 'bankrupt') { lbl.innerText = '有人破產即結束'; input.value = 0; input.disabled=true; }
+}
+
+function openPromptModal() { document.getElementById('ai-prompt-modal').classList.remove('hidden'); }
+function generatePrompt() {
+    const s=document.getElementById('ai-subject').value, p=document.getElementById('ai-publisher').value, g=document.getElementById('ai-grade').value, t=document.getElementById('ai-topic').value;
+    document.getElementById('ai-prompt-output').value = `請為我出一份適合【${g}】【${p}】【${s}】的題庫。${t ? '單元重點：' + t + '。' : ''}請出 50 題「是非題」。\n嚴格按照以下 JSON 陣列輸出，不要包含其他文字：\n[\n  { "question": "題目描述", "answer": true或false, "explanation": "詳細解析" }\n]`;
+}
+function copyPrompt() { navigator.clipboard.writeText(document.getElementById('ai-prompt-output').value); alert('已複製！請貼給 Gemini 產出 .json'); }
+
+const MATH_QUESTIONS = [
+    { "question": "在分數的乘法中，整數乘以分數時，整數只能和分母相乘。", "answer": false, "explanation": "整數乘以分數時，整數是與「分子」相乘，分母保持不變。" },
+    { "question": "正方體的體積公式是：邊長 × 邊長 × 邊長。", "answer": true, "explanation": "正方體的長、寬、高都相等，所以體積是邊長連乘三次。" },
+    { "question": "容積的單位「公升 (L)」和體積的單位「立方公分 (cm³)」完全無法換算。", "answer": false, "explanation": "1 公升 (L) 等於 1000 毫升 (mL)，也等於 1000 立方公分 (cm³)。" },
+    { "question": "如果一個長方體的長、寬、高都變成原來的 2 倍，它的體積會變成原來的 8 倍。", "answer": true, "explanation": "體積 = 長 × 寬 × 高。2 × 2 × 2 = 8 倍。" },
+    { "question": "計算「2又1/2 × 4」時，可以直接將 2 和 4 相乘，再把 1/2 放回去變成 8又1/2。", "answer": false, "explanation": "帶分數相乘必須先化為「假分數」。(5/2) × 4 = 10。" },
+    { "question": "分數乘以分數時，分子乘以分子，分母乘以分母。", "answer": true, "explanation": "這是分數乘法的基本運算法則。" },
+    { "question": "長方體的體積公式是：長 + 寬 + 高。", "answer": false, "explanation": "長方體的體積應該是「長 × 寬 × 高」。" },
+    { "question": "1 立方公尺 (m³) 等於 1,000,000 立方公分 (cm³)。", "answer": true, "explanation": "1公尺=100公分，所以 1立方公尺 = 100×100×100 = 1,000,000 立方公分。" }
+];
+
+async function startGame() {
+    const fileInput = document.getElementById('json-upload');
+    if (!fileInput.files || fileInput.files.length === 0) {
+        const bankVal = document.getElementById('question-bank-select').value;
+        if (bankVal === 'math_g5') {
+            questionBank = [...MATH_QUESTIONS];
+        } else {
+            try {
+                const loaded = await loadBuiltinQuestions(bankVal);
+                questionBank = loaded ? [...loaded] : [...DEFAULT_QUESTIONS];
+            } catch (err) {
+                console.warn(err);
+                questionBank = [...DEFAULT_QUESTIONS];
+                alert('內建題庫載入失敗。若你是用檔案直接開啟(file://)，請改用 GitHub Pages 或本機伺服器開啟。');
+            }
+        }
+    } else if (questionBank.length === 0) {
+        questionBank = [...DEFAULT_QUESTIONS];
+    }
+    
+    const humanCount = parseInt(document.getElementById('player-count').value) || 1;
+    const aiCount = parseInt(document.getElementById('ai-count').value) || 0;
+    const count = humanCount + aiCount;
+    if (count < 2 || count > 6) return alert('總玩家數須介於 2 到 6 人！');
+
+    winCondition = document.getElementById('win-condition').value;
+    winValue = parseInt(document.getElementById('win-value').value);
+    if(winCondition === 'time') gameTime = winValue * 60;
+
+    for (let i = 0; i < count; i++) {
+        const isAI = i >= humanCount;
+        players.push({
+            id: i, name: isAI ? `🤖 AI 同學 ${i - humanCount + 1}` : `第 ${i + 1} 組`, 
+            isAI: isAI, balance: 2000, laps: 0, correct: 0, total: 0, pos: 0,
+            colorHex: PAWN_HEX[i], colorObj: PAWN_COLORS[i], history: [], skipTurn: false,
+            aiAccuracy: isAI ? (Math.random() * 0.2 + 0.6) : null
+        });
+    }
+    document.getElementById('setup-screen').classList.add('hidden');
+    document.getElementById('ui-overlay').classList.remove('hidden');
+    
+    gameState = 'playing'; init3DGame(); startTimer(); updateHUD(); promptTurn();
+    
+    const bgm = document.getElementById('bgm-audio');
+    bgm.volume = document.getElementById('bgm-volume').value;
+    bgm.play().catch(e => console.log('等待使用者互動後才能播放背景音樂'));
+}
+
+// --- 音效控制邏輯 ---
+function updateBGMVolume(val) {
+    const audio = document.getElementById('bgm-audio');
+    audio.volume = val;
+    if (val > 0 && audio.paused && gameState === 'playing') {
+        audio.play().catch(e => console.log('Autoplay blocked'));
+    }
+}
+function toggleSFX(enabled) { sfxEnabled = enabled; }
+
+// --- HUD & 回合邏輯 ---
+function updateHUD() {
+    const p = players[currentTurn];
+    const cpName = document.getElementById('current-player-name');
+    cpName.innerText = p.name; cpName.style.backgroundColor = p.colorHex;
+
+    document.getElementById('stats-panel').innerHTML = players.map((player, index) => {
+        const isCurrent = (index === currentTurn);
+        const borderClass = isCurrent ? 'border-4 transform translate-x-2' : 'border-4 border-transparent opacity-60 scale-95';
+        const shadowStyle = isCurrent ? `box-shadow: 0 0 20px ${player.colorHex}80; border-color: ${player.colorHex};` : '';
+        const suspendedStyle = player.skipTurn ? 'filter: grayscale(80%); opacity: 0.6;' : '';
+        return `
+            <div class="bg-slate-800 rounded-3xl p-4 transition-all duration-300 ${borderClass}" style="${shadowStyle} ${suspendedStyle}">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="font-black text-xl" style="color: ${player.colorHex}">${player.name} ${player.skipTurn?'<br><span class="text-xs text-red-400">停權一回合</span>':''}</span>
+                    <span class="bg-slate-700 text-gray-300 text-xs px-2 py-1 rounded-full font-bold">圈數: ${player.laps}</span>
+                </div>
+                <div class="text-yellow-400 font-black text-3xl mb-1">$${player.balance}</div>
+                <div class="text-xs text-gray-400 font-bold">答對: ${player.correct}/${player.total}</div>
+            </div>`;
+    }).join('');
+}
+
+function checkWinCondition() {
+    let shouldEnd = false;
+    if(winCondition === 'time' && gameTime <= 0) shouldEnd = true;
+    for(let p of players) {
+        if(winCondition === 'points' && p.balance >= winValue) shouldEnd = true;
+        if(winCondition === 'laps' && p.laps >= winValue) shouldEnd = true;
+        if(winCondition === 'bankrupt' && p.balance <= 0) shouldEnd = true;
+    }
+    if(shouldEnd) triggerEndGameSequence(); 
+    else if(gameTime > 0) nextTurn();
+}
+
+function nextTurn() {
+    if (gameState !== 'playing') return;
+    currentTurn = (currentTurn + 1) % players.length;
+    const p = players[currentTurn];
+    if (p.skipTurn) {
+        p.skipTurn = false;
+        showMessage(`${p.name} 遭到停權，跳過一回合！`);
+        updateHUD();
+        setTimeout(() => checkWinCondition(), 2000);
+        return;
+    }
+    updateHUD(); promptTurn();
+}
+
+function promptTurn() {
+    const btn = document.getElementById('roll-dice-btn');
+    const p = players[currentTurn];
+    document.getElementById('dice-zone').classList.remove('hidden');
+    
+    focusCameraOnPlayer(p);
+    
+    if (p.isAI) {
+        btn.innerHTML = `<span class="animate-pulse">🤔 ${p.name} 思考中...</span>`;
+        btn.disabled = true;
+        setTimeout(() => {
+            if (gameState !== 'playing') return;
+            btn.disabled = false; btn.click();
+        }, 300 + Math.random() * 500);
+    } else {
+        btn.innerHTML = `換 <span style="color:${p.colorHex}">${p.name}</span> 擲骰！`;
+        btn.disabled = false;
+    }
+}
+
+// --- 3D 與地圖 ---
+function getTileTexture(text) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,256,256);
+    ctx.fillStyle = '#000000'; ctx.font = 'bold 80px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 128);
+    return new THREE.CanvasTexture(c);
+}
+
+function init3DGame() {
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f172a);
+    camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(25, 30, 25); camera.lookAt(0, 0, 0);
+    renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(window.innerWidth, window.innerHeight); renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+    const light = new THREE.DirectionalLight(0xffffff, 0.8); light.position.set(20, 40, 20); light.castShadow = true; scene.add(light);
+
+    createBoard(); createLabels();
+    players.forEach((p) => {
+        const group = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: p.colorObj, roughness: 0.3, metalness: 0.2 });
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.2, 3, 16), mat); body.position.y = 1.5;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 16), mat); head.position.y = 3.5;
+        group.add(body); group.add(head);
+        const offset = new THREE.Vector3((Math.random()-0.5)*2.5, 0, (Math.random()-0.5)*2.5);
+        group.position.copy(tiles[0].pos).add(offset);
+        scene.add(group); p.mesh = group; p.offset = offset;
+    });
+    animate();
+
+    document.getElementById('roll-dice-btn').onclick = () => {
+        if(isMoving) return;
+        const btn = document.getElementById('roll-dice-btn');
+        const visual = document.getElementById('dice-visual');
+        btn.disabled = true;
+        visual.classList.remove('hidden');
+        visual.classList.add('animate-bounce');
+        
+        let rolls = 0;
+        const faces = ['⚀','⚁','⚂','⚃','⚄','⚅'];
+        playSFX('correct'); 
+        
+        const rollInterval = setInterval(() => {
+            visual.innerText = faces[Math.floor(Math.random()*6)];
+            rolls++;
+            if (rolls > 12) {
+                clearInterval(rollInterval);
+                document.getElementById('dice-zone').classList.add('hidden');
+                visual.classList.add('hidden');
+                visual.classList.remove('animate-bounce');
+                const dice = Math.floor(Math.random() * 6) + 1;
+                visual.innerText = '⚅'; // reset
+                showMessage(`${players[currentTurn].name} 擲出了 ${dice} 點！`);
+                movePlayer(dice);
+            }
+        }, 50);
+    };
+}
+
+function createBoard() {
+    const step = 4, side = 8, offset = (side * step) / 2;
+    for (let i = 0; i < 32; i++) {
+        let x, z, street = "", labelNum = (i%8)+1;
+        if (i < 8) { x = i * step; z = 0; street = "East"; }
+        else if (i < 16) { x = 8 * step; z = (i - 8) * step; street = "South"; }
+        else if (i < 24) { x = (24 - i) * step; z = 8 * step; street = "West"; }
+        else { x = 0; z = (32 - i) * step; street = "North"; }
+
+        let type = 'PROPERTY', labelText = '';
+        if (i===0) { type = 'START'; labelText = '起點'; }
+        else if (i===8) { type = 'PARKING'; labelText = '停車'; }
+        else if (i===16) { type = 'MART'; labelText = '超商'; }
+        else if (i===24) { type = 'FATE'; labelText = '命運'; }
+        else {
+            let sName = street==='East'?'東':street==='South'?'南':street==='West'?'西':'北';
+            labelText = `${sName}${labelNum}`;
+        }
+        let color = COLORS[street] || 0xffffff;
+        if(type==='START') color = 0x4ade80; else if(type==='PARKING') color = 0xf87171; else if(type==='MART') color = 0xfacc15; else if(type==='FATE') color = 0xc084fc;
+
+        const geo = new THREE.BoxGeometry(3.6, 0.6, 3.6);
+        const matSide = new THREE.MeshStandardMaterial({ color: color });
+        const matTop = new THREE.MeshStandardMaterial({ color: color, map: getTileTexture(labelText) });
+        const materials = [matSide, matSide, matTop, matSide, matSide, matSide];
+
+        const mesh = new THREE.Mesh(geo, materials);
+        mesh.position.set(x - offset, 0, z - offset); scene.add(mesh);
+        tiles.push({ pos: mesh.position.clone(), type: type, level: 0, owner: null, meshObj: null, id: i });
+    }
+}
+
+function createLabels() {
+    const labels = [{ n: "東街(EAST)", p: new THREE.Vector3(2,4,-18) }, { n: "南街(SOUTH)", p: new THREE.Vector3(18,4,2) }, { n: "西街(WEST)", p: new THREE.Vector3(2,4,18) }, { n: "北街(NORTH)", p: new THREE.Vector3(-18,4,2) }];
+    labels.forEach(l => {
+        const c = document.createElement('canvas'); c.width=512; c.height=128;
+        const ctx = c.getContext('2d'); ctx.fillStyle="rgba(0,0,0,0.6)"; ctx.roundRect(0,0,512,128,30); ctx.fill();
+        ctx.fillStyle="white"; ctx.font="bold 60px Arial"; ctx.textAlign="center"; ctx.fillText(l.n, 256, 80);
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) }));
+        s.scale.set(12, 3, 1); s.position.copy(l.p); scene.add(s);
+    });
+}
+
+function movePlayer(steps) {
+    isMoving = true; let count = 0; const p = players[currentTurn];
+    function jump() {
+        if (count < steps) {
+            p.pos = (p.pos + 1) % 32;
+            if (p.pos === 0) { p.laps++; p.balance += 500; showMessage('經過起點，獲得薪水 $500'); updateHUD(); }
+            const target = tiles[p.pos].pos.clone().add(p.offset);
+            new TWEEN.Tween(p.mesh.position).to({ x: target.x, z: target.z }, 300).start();
+            new TWEEN.Tween(p.mesh.position).to({ y: target.y + 2 }, 150).easing(TWEEN.Easing.Quadratic.Out)
+                .chain(new TWEEN.Tween(p.mesh.position).to({ y: target.y }, 150).easing(TWEEN.Easing.Quadratic.In)
+                .onComplete(() => { playSFX('jump'); count++; jump(); })).start();
+        } else {
+            isMoving = false; 
+            focusCameraOnPlayer(p);
+            setTimeout(() => handleTileAction(tiles[p.pos]), 800);
+        }
+    }
+    jump();
+}
+
+function focusCameraOnPlayer(p) {
+    let angle;
+    if (p.pos >= 0 && p.pos < 8) angle = -Math.PI/2;
+    else if (p.pos >= 8 && p.pos < 16) angle = 0;
+    else if (p.pos >= 16 && p.pos < 24) angle = Math.PI/2;
+    else angle = Math.PI;
+
+    const radius = 40;
+    const height = 30;
+    const targetX = Math.cos(angle) * radius;
+    const targetZ = Math.sin(angle) * radius;
+    
+    new TWEEN.Tween(camera.position)
+        .to({ x: targetX, y: height, z: targetZ }, 1200)
+        .easing(TWEEN.Easing.Cubic.InOut)
+        .start();
+}
+
+// --- 轉角與地產邏輯 ---
+function handleTileAction(tile) {
+    const p = players[currentTurn];
+    if (tile.type === 'START') {
+        showMessage('抵達休憩起點！無懲罰，好好休息！');
+        setTimeout(() => checkWinCondition(), 2000);
+    } else if (tile.type === 'PARKING') {
+        showMessage('停車場！強制繳交停車費 $200');
+        p.balance -= 200; updateHUD();
+        setTimeout(() => checkWinCondition(), 2000);
+    } else if (tile.type === 'MART') {
+        triggerMartMiniGame();
+    } else if (tile.type === 'FATE') {
+        triggerFate();
+    } else if (tile.type === 'PROPERTY') {
+        openQuestionModal(tile);
+    }
+}
+
+function triggerFate() {
+    const p = players[currentTurn];
+    const events = [{m:"撿到錢包！+$300", v:300}, {m:"超速罰單！-$200", v:-200}, {m:"刮刮樂中獎！+$500", v:500}, {m:"跌入水溝看醫生！-$300", v:-300}];
+    const ev = events[Math.floor(Math.random() * events.length)];
+    showMessage(`【命運轉角】\n${ev.m}`);
+    p.balance += ev.v; updateHUD();
+    setTimeout(() => checkWinCondition(), 3000);
+}
+
+// --- 倒數計時共用函數 ---
+function startModalTimer(displayId, seconds, onTimeout) {
+    const display = document.getElementById(displayId);
+    display.innerText = seconds; display.classList.remove('hidden');
+    let timeLeft = seconds;
+    currentModalTimer = setInterval(() => {
+        if(gameState !== 'playing') return;
+        timeLeft--; display.innerText = timeLeft;
+        if(timeLeft <= 0) {
+            clearInterval(currentModalTimer); currentModalTimer = null;
+            onTimeout();
+        }
+    }, 1000);
+}
+function stopModalTimer(displayId) {
+    if(currentModalTimer) { clearInterval(currentModalTimer); currentModalTimer = null; }
+    document.getElementById(displayId).classList.add('hidden');
+}
+
+// --- 超商小遊戲 ---
+function triggerMartMiniGame() {
+    const p = players[currentTurn];
+    const cost = Math.floor(Math.random() * 400) + 100;
+    const correctChange = 1000 - cost;
+    const isClerkWrong = Math.random() > 0.5;
+    const actualChange = isClerkWrong ? correctChange + (Math.random()>0.5?100:-100) : correctChange;
+
+    document.getElementById('mart-desc').innerHTML = `你買了價值 <span class="text-red-500">$${cost}</span> 的特產，付了一張 1000 元鈔票。<br>店員找你 <span class="text-blue-600 font-black text-5xl">$${actualChange}</span> 元。`;
+    document.getElementById('mart-modal').classList.remove('hidden');
+    window.currentMartData = { cost, correctChange, actualChange, isClerkWrong, p };
+
+    const btns = document.getElementById('mart-modal').querySelectorAll('button');
+    if (p.isAI) {
+        btns.forEach(b => b.disabled = true);
+        setTimeout(() => {
+            const aiIsSmart = Math.random() < p.aiAccuracy; 
+            const accept = aiIsSmart ? !isClerkWrong : isClerkWrong;
+            submitMartAnswer(accept);
+        }, 800 + Math.random() * 700);
+    } else { 
+        btns.forEach(b => b.disabled = false); 
+        startModalTimer('mart-timer-display', 10, () => submitMartAnswer(null));
+    }
+}
+
+function submitMartAnswer(accept) {
+    stopModalTimer('mart-timer-display');
+    const data = window.currentMartData, p = data.p;
+    document.getElementById('mart-modal').classList.add('hidden');
+    
+    if (accept === null) {
+        showMessage('超時未回應！被迫收下錯誤找零！\n【懲罰】暫停一回合！');
+        p.balance += data.actualChange; p.balance -= 1000; p.skipTurn = true;
+    } else if (accept === true) {
+        if (data.isClerkWrong) {
+            showMessage('糟糕！你收下了錯誤的找零！\n【懲罰】暫停一回合！');
+            p.balance += data.actualChange; p.balance -= 1000; p.skipTurn = true;
+        } else {
+            showMessage('正確判斷！完成交易。');
+            p.balance += data.actualChange; p.balance -= 1000;
+        }
+    } else {
+        if (data.isClerkWrong) {
+            showMessage('太棒了！你抓到店員算錯了！\n拿回正確找零 $'+data.correctChange);
+            p.balance += data.correctChange; p.balance -= 1000;
+        } else {
+            showMessage('店員明明算對了！你亂客訴！\n【懲罰】暫停一回合！');
+            p.balance += data.actualChange; p.balance -= 1000; p.skipTurn = true;
+        }
+    }
+    updateHUD(); setTimeout(() => checkWinCondition(), 3500);
+}
+
+// --- 是非題與地產升級懲罰 ---
+function openQuestionModal(tile) {
+    currentTileObj = tile;
+    const p = players[currentTurn];
+    const modal = document.getElementById('task-modal');
+    modal.classList.remove('hidden');
+    document.getElementById('task-player-badge').innerText = p.name;
+    document.getElementById('task-player-badge').style.backgroundColor = p.colorHex;
+
+    currentQuestionObj = questionBank[Math.floor(Math.random() * questionBank.length)];
+    let ownerText = tile.owner ? (tile.owner===p ? '(你的地產)' : `(${tile.owner.name}的地產)`) : '(無主地)';
+    document.getElementById('task-desc').innerHTML = `<div class="text-xl text-gray-500 mb-2">${ownerText}</div>${currentQuestionObj.question}`;
+    
+    const btns = modal.querySelectorAll('button');
+    if (p.isAI) {
+        btns.forEach(b => b.disabled = true);
+        setTimeout(() => {
+            const willAnswerCorrectly = Math.random() < p.aiAccuracy;
+            submitAnswer(willAnswerCorrectly ? currentQuestionObj.answer : !currentQuestionObj.answer);
+        }, 1000 + Math.random() * 1000);
+    } else { 
+        btns.forEach(b => b.disabled = false); 
+        startModalTimer('task-timer-display', 10, () => submitAnswer(null));
+    }
+}
+
+function submitAnswer(userChoice) {
+    stopModalTimer('task-timer-display');
+    const p = players[currentTurn], tile = currentTileObj;
+    p.total++; 
+    const isCorrect = (userChoice === currentQuestionObj.answer);
+    p.history.push({ q: currentQuestionObj.question, user: userChoice, correct: currentQuestionObj.answer, expl: currentQuestionObj.explanation });
+
+    if (userChoice === null) {
+        playSFX('wrong');
+        p.skipTurn = true;
+        showMessage(`時間到！未作答！\n【懲罰】暫停一回合！\n解析：${currentQuestionObj.explanation}`);
+    } else if (isCorrect) {
+        playSFX('correct'); p.correct++;
+        if (!tile.owner || tile.owner === p) {
+            if (p.balance >= 300) {
+                p.balance -= 300;
+                if(!tile.owner) { tile.owner = p; tile.level = 1; } else if (tile.level < 3) { tile.level++; }
+                renderBuilding(tile);
+                showMessage(`答對了！花費 $300 購地/升級成功！\n解析：${currentQuestionObj.explanation}`);
+            } else { showMessage(`答對了！但錢不夠升級。\n解析：${currentQuestionObj.explanation}`); }
+        } else {
+            showMessage(`答對了！免繳過路費！\n解析：${currentQuestionObj.explanation}`);
+        }
+    } else {
+        playSFX('wrong');
+        const pType = Math.floor(Math.random() * 3); // 0: 暫停, 1: 罰款, 2: 降級
+        if (tile.owner && tile.owner !== p) {
+            const fee = tile.level * 200;
+            p.balance -= fee; tile.owner.balance += fee;
+            showMessage(`答錯了！【懲罰】繳交過路費 $${fee} 給 ${tile.owner.name}！\n解析：${currentQuestionObj.explanation}`);
+        } else if (pType === 0) {
+            p.skipTurn = true;
+            showMessage(`答錯了！【懲罰】暫停一回合！\n解析：${currentQuestionObj.explanation}`);
+        } else if (pType === 1 || p.balance < 0) {
+            p.balance -= 300;
+            showMessage(`答錯了！【懲罰】罰款 $300！\n解析：${currentQuestionObj.explanation}`);
+        } else {
+            const owned = tiles.filter(t => t.owner === p);
+            if (owned.length > 0) {
+                const t = owned[Math.floor(Math.random() * owned.length)];
+                t.level = Math.max(0, t.level - 1);
+                if (t.level === 0) t.owner = null;
+                renderBuilding(t);
+                showMessage(`答錯了！【懲罰】一棟地產被法拍降級！\n解析：${currentQuestionObj.explanation}`);
+            } else {
+                p.balance -= 300;
+                showMessage(`答錯了！無房產可降，【懲罰】改罰款 $300！\n解析：${currentQuestionObj.explanation}`);
+            }
+        }
+    }
+    document.getElementById('task-modal').classList.add('hidden');
+    updateHUD(); setTimeout(() => checkWinCondition(), 4500);
+}
+
+function renderBuilding(tile) {
+    if (tile.meshObj) { scene.remove(tile.meshObj); tile.meshObj = null; }
+    if (tile.level === 0) return;
+    
+    const group = new THREE.Group();
+    const color = tile.owner.colorObj;
+    
+    if (tile.level === 1) { // 平地
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.2, 16), new THREE.MeshStandardMaterial({color: color, metalness: 0.8}));
+        mesh.position.y = 0.4; group.add(mesh);
+    } else if (tile.level === 2) { // 平房
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6), new THREE.MeshStandardMaterial({color: 0xffffff}));
+        base.position.y = 1.1;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.2, 4), new THREE.MeshStandardMaterial({color: color}));
+        roof.position.y = 2.5; roof.rotation.y = Math.PI/4;
+        group.add(base); group.add(roof);
+    } else if (tile.level >= 3) { // 飯店
+        const building = new THREE.Mesh(new THREE.BoxGeometry(2, 4.5, 2), new THREE.MeshStandardMaterial({color: color, metalness: 0.5}));
+        building.position.y = 2.5; group.add(building);
+    }
+    
+    group.position.copy(tile.pos); scene.add(group); tile.meshObj = group;
+}
+
+// --- 評分結算 ---
+function triggerEndGameSequence() {
+    if(gameState === 'rating' || gameState === 'feedback') return;
+    gameState = 'rating'; clearInterval(timerInterval);
+    document.getElementById('ui-overlay').classList.add('hidden'); document.getElementById('rating-screen').classList.remove('hidden');
+    document.getElementById('rating-grid').innerHTML = players.map(p => `
+        <div class="bg-white/10 p-6 rounded-3xl border-2 border-[${p.colorHex}] text-center backdrop-blur-md" id="rating-box-${p.id}">
+            <h3 class="text-3xl font-black mb-4" style="color:${p.colorHex}">${p.name}</h3><p class="text-gray-300 mb-4">請為這場學習體驗評分：</p>
+            <div class="flex justify-center gap-2 text-5xl">${[1,2,3,4,5].map(star => `<span class="star-btn" onclick="rateGame(${p.id}, ${star}, this)">⭐</span>`).join('')}</div>
+            <div id="rating-done-${p.id}" class="mt-4 text-green-400 font-bold hidden">✅ 已完成評分</div>
+        </div>`).join('');
+    players.forEach(p => { if(p.isAI) { setTimeout(() => { rateGame(p.id, Math.floor(Math.random()*2)+4, document.getElementById(`rating-box-${p.id}`).querySelectorAll('.star-btn')[3]); }, 500 + Math.random() * 1000); } });
+}
+
+function rateGame(playerId, stars, element) {
+    const spans = document.getElementById(`rating-box-${playerId}`).querySelectorAll('.star-btn');
+    spans.forEach((s, idx) => { if(idx < stars) s.classList.add('active'); else s.classList.remove('active'); s.style.pointerEvents = 'none'; });
+    players[playerId].rating = stars; document.getElementById(`rating-done-${playerId}`).classList.remove('hidden');
+    ratingsDone++; if(ratingsDone >= players.length) setTimeout(() => showFinalResults(), 1500);
+}
+
+function showFinalResults() {
+    gameState = 'feedback';
+    document.getElementById('rating-screen').classList.add('hidden'); document.getElementById('feedback-screen').classList.remove('hidden');
+    const sorted = [...players].sort((a, b) => b.balance - a.balance);
+    document.getElementById('ranking-container').innerHTML = sorted.map((p, idx) => `
+        <div class="bg-white/10 rounded-3xl border-2 ${idx===0?'border-yellow-400 bg-yellow-400/20':'border-white/20'} backdrop-blur-md overflow-hidden cursor-pointer hover:bg-white/20 transition-all" onclick="toggleHistory(${p.id})">
+            <div class="flex flex-col md:flex-row justify-between items-center p-4 md:p-6 gap-4">
+                <div class="flex items-center gap-4 md:gap-6">
+                    <div class="text-4xl md:text-5xl font-black ${idx===0?'text-yellow-400':'text-white'}">#${idx+1}</div>
+                    <div class="text-2xl md:text-3xl font-bold" style="color: ${p.colorHex}">${p.name}</div>
+                </div>
+                <div class="flex gap-4 md:gap-8 text-white text-center w-full md:w-auto justify-around">
+                    <div><div class="text-xs md:text-sm text-gray-300">評分</div><div class="text-xl md:text-2xl font-bold">⭐ ${p.rating||0}</div></div>
+                    <div><div class="text-xs md:text-sm text-gray-300">正確率</div><div class="text-xl md:text-2xl font-bold text-green-400">${Math.round((p.correct/p.total)*100||0)}%</div></div>
+                    <div class="bg-black/50 px-4 py-1 md:px-6 md:py-2 rounded-xl"><div class="text-xs md:text-sm text-yellow-500">總資產</div><div class="text-2xl md:text-4xl font-black text-yellow-400">$${p.balance}</div></div>
+                </div>
+            </div>
+            <div id="history-${p.id}" class="hidden bg-black/60 p-4 md:p-6 border-t-2 border-white/20">
+                <h4 class="text-cyan-400 font-bold text-lg md:text-xl mb-4">📝 答題因果檢討</h4>
+                <div class="space-y-4 max-h-64 overflow-y-auto pr-2 md:pr-4">
+                    ${p.history.map((h, i) => `<div class="bg-white/5 p-3 md:p-4 rounded-xl border-l-4 ${h.user === h.correct ? 'border-green-500' : 'border-red-500'}"><div class="text-base md:text-lg text-white mb-2 font-bold">Q${i+1}: ${h.q}</div><div class="flex gap-4 mb-2"><span class="text-gray-400">你答: <span class="${h.user===null?'text-yellow-400':(h.user?'text-green-400':'text-red-400')} text-lg md:text-xl">${h.user===null?'逾時':(h.user?'⭕️':'❌')}</span></span><span class="text-gray-400">正解: <span class="${h.correct?'text-green-400':'text-red-400'} text-lg md:text-xl">${h.correct?'⭕️':'❌'}</span></span></div><div class="text-cyan-200 text-xs md:text-sm bg-cyan-900/50 p-2 rounded">💡 解析：${h.expl}</div></div>`).join('')}
+                    ${p.history.length === 0 ? '<div class="text-gray-400">尚無作答紀錄。</div>' : ''}
+                </div>
+            </div>
+        </div>`).join('');
+}
+
+function toggleHistory(id) { document.getElementById(`history-${id}`).classList.toggle('hidden'); }
+function printCertificates() {
+    document.getElementById('print-area').innerHTML = [...players].sort((a,b)=>b.balance-a.balance).map((p, idx) => `
+    <div class="cert-page">
+        <div class="cert-title">🏆 智 慧 探 險 結 業 證 書 🏆</div>
+        <div class="cert-name" style="color:${p.colorHex}">${p.name}</div>
+        <div class="cert-desc">
+            <p>恭喜完成方位大富翁智慧挑戰！</p>
+            <p>最終成績榮獲第 <strong>${idx+1}</strong> 名</p>
+            <p>答對題數：<strong>${p.correct}</strong> / ${p.total}</p>
+            <p>累積資產：<strong>$${p.balance}</strong></p>
+        </div>
+        
+        <h3 class="print-history-title">📝 課後訂正與學習歷程</h3>
+        <div class="print-history-list">
+            ${p.history.length === 0 ? '<p>本次無作答紀錄。</p>' : ''}
+            ${p.history.map((h, i) => `
+                <div class="print-q-item">
+                    <div class="print-q-text"><strong>Q${i+1}:</strong> ${h.q}</div>
+                    <div class="print-q-ans">
+                        標準答案: <strong>${h.correct ? '⭕️' : '❌'}</strong> | 
+                        你的作答: <strong class="${h.user === h.correct ? 'text-green-600' : 'text-red-600'}">
+                            ${h.user === null ? '逾時未答' : (h.user ? '⭕️' : '❌')}
+                        </strong>
+                    </div>
+                    <div class="print-q-expl"><strong>💡 解析：</strong>${h.expl}</div>
+                </div>
+            `).join('')}
+        </div>
+    </div>`).join('');
+    window.print();
+}
+
+function startTimer() { 
+    timerInterval = setInterval(() => { 
+        if(gameState !== 'playing') return; 
+        gameTime--; 
+        if(gameTime <= 0) { 
+            gameTime = 0; 
+            checkWinCondition(); 
+        } 
+        const mins = Math.floor(gameTime/60); 
+        const secs = gameTime%60; 
+        document.getElementById('timer-display').innerText = `${mins}:${secs.toString().padStart(2, '0')}`; 
+    }, 1000); 
+}
+function animate() { requestAnimationFrame(animate); TWEEN.update(); if(camera) camera.lookAt(0, 0, 0); if(renderer) renderer.render(scene, camera); }
+function showMessage(msg) { const el = document.getElementById('msg-box'); el.innerText = msg; el.style.opacity = 1; el.style.transform = "translate(-50%, 0) scale(1.1)"; setTimeout(() => { el.style.opacity = 0; el.style.transform = "translate(-50%, 0) scale(1)"; }, 4500); }
+function initAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); }
+function playSFX(type) { 
+    if (!sfxEnabled) return;
+    initAudio(); if (!audioCtx) return; const now = audioCtx.currentTime; 
+    const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); 
+    osc.connect(gain); gain.connect(audioCtx.destination); 
+    
+    if(type==='correct') { 
+        // 叮咚 (Ding-Dong) - Sine wave B5 to G5
+        const osc2 = audioCtx.createOscillator(); const gain2 = audioCtx.createGain();
+        osc2.connect(gain2); gain2.connect(audioCtx.destination);
+        
+        osc.type='sine'; 
+        osc.frequency.setValueAtTime(987.77, now); // B5
+        gain.gain.setValueAtTime(0.5, now); 
+        gain.gain.exponentialRampToValueAtTime(0.01, now+0.4); 
+        osc.start(now); osc.stop(now+0.4);
+        
+        osc2.type='sine'; 
+        osc2.frequency.setValueAtTime(783.99, now+0.2); // G5
+        gain2.gain.setValueAtTime(0, now);
+        gain2.gain.setValueAtTime(0.5, now+0.2); 
+        gain2.gain.exponentialRampToValueAtTime(0.01, now+0.8); 
+        osc2.start(now+0.2); osc2.stop(now+0.8);
+    } else if(type==='wrong') { 
+        // 嘟嘟 (Du-Du) - Sawtooth bursts
+        const osc2 = audioCtx.createOscillator(); const gain2 = audioCtx.createGain();
+        osc2.connect(gain2); gain2.connect(audioCtx.destination);
+        
+        osc.type='triangle'; 
+        osc.frequency.setValueAtTime(250, now); 
+        gain.gain.setValueAtTime(0.5, now); 
+        gain.gain.exponentialRampToValueAtTime(0.01, now+0.2); 
+        osc.start(now); osc.stop(now+0.2);
+        
+        osc2.type='triangle'; 
+        osc2.frequency.setValueAtTime(250, now+0.2); 
+        gain2.gain.setValueAtTime(0, now);
+        gain2.gain.setValueAtTime(0.5, now+0.2); 
+        gain2.gain.exponentialRampToValueAtTime(0.01, now+0.4); 
+        osc2.start(now+0.2); osc2.stop(now+0.4);
+        
+        triggerRedFlash();
+    } else { 
+        // Jump
+        osc.type='triangle'; osc.frequency.setValueAtTime(200, now); osc.frequency.exponentialRampToValueAtTime(800, now+0.1); gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.01, now+0.1); osc.start(now); osc.stop(now+0.1); 
+    } 
+}
+function triggerRedFlash() {
+    const flash = document.getElementById('red-flash');
+    if(flash) {
+        flash.classList.remove('opacity-0');
+        flash.classList.add('opacity-40');
+        setTimeout(() => {
+            flash.classList.remove('opacity-40');
+            flash.classList.add('opacity-0');
+        }, 300);
+    }
+}
+window.addEventListener('resize', () => { if(camera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); } });
+</script>
+</body>
+</html>
